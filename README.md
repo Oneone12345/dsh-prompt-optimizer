@@ -134,7 +134,9 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 | `GET /dsh-prompt-optimizer/settings` | 当前设置 + 默认值 + 长度上限 |
 | `PUT /dsh-prompt-optimizer/settings` | 接受 `{ rewritePrompt?, unlimitedTokens? }` |
 
-状态码：`400` 参数或 JSON 非法、空草稿、超长；`413` 请求体过大；`422` 改写丢占位符或返回空结果；`502` 模型失败；`503` 未挂载 llm。响应体带稳定的 `code`，客户端按 code 分支。
+状态码：`400` 参数或 JSON 非法、空草稿、超长；`413` 请求体过大；`422` 改写丢占位符（`PLACEHOLDER_LOST`）、输出被截断（`OUTPUT_TRUNCATED`）、只产出推理（`REASONING_ONLY`）、真空输出（`EMPTY_RESULT`）；`502` 模型失败；`503` 未挂载 llm。响应体带稳定的 `code`，客户端按 code 分支。
+
+改写类调用的推理档位取适配器播报的**最低档**（DeepSeek 为 `off`）：正文才是有用产出，思考只吃预算。被 `maxTokens` 截断时自动扩预算重试一次，仍失败才返回 `OUTPUT_TRUNCATED`。
 
 ## 产物
 
@@ -173,6 +175,7 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 - 判定模型有噪声：同一候选两次打分可能差 0.3–0.8。要稳定就加 `expect` 走规则判定。
 - 评测集少于 5 条时结论不可信，容易拟合噪声。
 - `prompt_seed` 的质量取决于 `pairs`；没有对照时规则由模型从任务推断。
+- 评测的目标模型调用使用适配器默认推理档位（贴近线上行为），所以复杂用例可能被推理吃掉输出预算；这类用例会带「调用失败：…截断…」的理由，不会被静默计成 0 分。
 - 输入框按钮已在真实页面渲染并成功发出改写请求；「恢复原文 / 二次确认 / 设置弹层」三条交互路径尚未在真实页面里逐个复核。
 
 ## 开发

@@ -16,8 +16,10 @@
  *   - 不 import 任何 `@deepseek-ai/*`。工具定义手写 JSON Schema，消息用官方允许的
  *     「仅请求输入」形态，模型调用只走 `ctx.llm.stream()`。少一条「解析不到 ⇒ apply
  *     抛错 ⇒ fiber FAILED」的路径，装到任何 0.2.x profile 上都能起来。
- *   - 只声明 `inject: ['tools']`。`llm` 与 `systemPrompt` 在调用时按需检查，
- *     缺失就给出可读的错误，而不是让整个插件停在 pending。
+ *   - 声明 `inject: ['tools', 'llm']`：没有模型服务时四个工具全都不可用，
+ *     与其半可用不如让 Cordis 等它。可选服务（`webServer`/`systemPrompt`）
+ *     一律走 `ctx.get()` —— 未声明 inject 的上下文直接读服务会抛
+ *     "cannot get property … without inject"。
  *   - 产物全部写到工作区的 `.dsh-prompt-optimizer/<时间戳>/`，不改用户的任何配置；
  *     报告里会写清楚「要怎么接进 DSH」，由人决定是否采纳。
  */
@@ -27,8 +29,8 @@ import { registerClientRoutes } from './lib/client-routes.js'
 /** Cordis 诊断用的插件名。 */
 export const name = 'prompt-optimizer'
 
-/** 只需要工具注册表；其余服务在调用时检查。 */
-export const inject = ['tools']
+/** 需要工具注册表与模型服务；两者缺一，四个工具都无法工作。 */
+export const inject = ['tools', 'llm']
 
 /** 优先用 `ctx.tools.register` 的返回值做 dispose，没有返回值时靠 fiber 作用域回收。 */
 function registerTool(ctx, tool, logger) {

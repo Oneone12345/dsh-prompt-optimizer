@@ -222,8 +222,9 @@ test('质量优先模式同时改指令与输出预算', () => {
   assert.ok(quality.includes('不计 token'))
   assert.notEqual(compact, quality)
 
-  assert.equal(outputBudget(100, false), 400)
-  assert.equal(outputBudget(10, false), 300, '短草稿也要给足改写空间')
+  assert.equal(outputBudget(100, false), 800, '短草稿也留够写约束的空间')
+  assert.equal(outputBudget(2000, false), 4096, '长草稿按 2 倍算')
+  assert.equal(outputBudget(10, false), 800)
   assert.equal(outputBudget(100000, false), 4096, '长草稿不放开到失控')
   assert.equal(outputBudget(100000, true), 8192)
 })

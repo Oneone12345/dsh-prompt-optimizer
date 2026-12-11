@@ -1,0 +1,56 @@
+{
+  "name": "dsh-prompt-optimizer",
+  "version": "0.1.0",
+  "description": "DSH 提示词优化插件：任务描述生成种子 prompt 与评测用例，再用「候选 → 打分 → 批评 → 重写」闭环迭代，产出可复核的最优提示词与报告；内含输入框按钮（启动优化 / 恢复原文）。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "docs",
+    "tests"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "prompt",
+    "prompt-optimization"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "author": "Oneone12345",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Oneone12345/dsh-prompt-optimizer.git"
+  },
+  "homepage": "https://github.com/Oneone12345/dsh-prompt-optimizer#readme",
+  "bugs": {
+    "url": "https://github.com/Oneone12345/dsh-prompt-optimizer/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

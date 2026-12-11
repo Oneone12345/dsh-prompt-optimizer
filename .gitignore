@@ -1,0 +1,5 @@
+node_modules/
+.dsh-prompt-optimizer/
+*.log
+.DS_Store
+cordis.patch.yml.bak-*

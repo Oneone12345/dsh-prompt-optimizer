@@ -1,0 +1,197 @@
+# dsh-prompt-optimizer
+
+DeepSeek Harness 的提示词优化插件。Host 半身提供四个工具，浏览器半身在输入框下方加一行按钮。
+
+零运行时依赖，不 import 任何 `@deepseek-ai/*`：工具定义是手写 JSON Schema，浏览器半身是手写的 ModuleLoader bundle，没有构建步骤。
+
+## 工具
+
+| 工具 | 作用 |
+|---|---|
+| `prompt_current` | 读当前（agent 或全局）组装好的系统提示词：分段清单 + 全文 + 运行期上下文 |
+| `prompt_seed` | 任务描述（+ 真实「原稿 → 改后」对照）→ 种子提示词 + 评测用例，默认接进闭环 |
+| `prompt_optimize` | 在评测集上跑「候选 → 打分 → 批评 → 重写」闭环，产出最优提示词与报告 |
+| `prompt_score` | 只评测不改写，用于 A/B 对比与回归复核 |
+
+## 输入框按钮
+
+挂载点：`conversation.composer.dock`，`id: prompt-optimizer`，`order: -10`。该槽位是 list 类型，新 id 与官方统计胶囊并列。`conversation.composer.bar` 是 single 槽位，注册后接管整个输入栏。
+
+| 控件 | 行为 |
+|---|---|
+| 启动优化 | 用改写指令把草稿改写成可执行指令，成功后整体替换草稿 |
+| 恢复原文 | 回到最初那份草稿 |
+| 无限 token | 质量优先开关：指令追加「不计 token、只求质量」，输出上限 8192，评测长度惩罚归零 |
+| 改写提示词 | 编辑并保存驱动改写的系统提示词 |
+
+状态机三态，按 `sessionId` 隔离：
+
+| 状态 | 主按钮 | 恢复按钮 | 草稿 |
+|---|---|---|---|
+| `idle` | 可点（空草稿禁用） | 不显示 | 可编辑 |
+| `busy` | 禁用 | 不显示 | 只读 |
+| `applied` | 可点 | 显示 | 可编辑并跟踪 |
+
+转移规则：`start` 保留已有恢复点；`success` 写入 `{original, applied}`；`failure` 回到失败前状态且不写草稿；`restore` / `sent` 清空恢复点。恢复点只在首次替换时写入，二次优化不覆盖 `original`。
+
+草稿含 `@文件` / `@命令` 时按钮禁用：`setDraft` 会清掉引用 chip。
+
+## 安装
+
+```bash
+cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
+./bin/dsh.cmd plugin --profile desktop add 'file:<本仓库绝对路径>'
+```
+
+然后在 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 追加：
+
+```yaml
+- insert:
+    - id: prompt-optimizer
+      name: dsh-prompt-optimizer
+      config: {}
+```
+
+重启 DSH。改源码后需 `remove` 再 `add`：pnpm 对已安装的包报告 "Already up to date" 时不刷新文件。
+
+## 用法
+
+冷启动（从任务造出 prompt 与用例，再让闭环去改）：
+
+```jsonc
+{
+  "tool": "prompt_seed",
+  "args": {
+    "task": "把用户的中文技术问题答成给新手的解释：先给结论，再给理由，不超过 200 字，不堆术语。",
+    "pairs": [
+      {
+        "draft": "解释一下 CAP。",
+        "improved": "先用一句话说清 CAP 是什么，再说明为什么三者不可同时满足，最后给一个取舍例子；不超过 200 字。",
+        "why": "原来的说法没有输出契约，模型会自由发挥"
+      }
+    ],
+    "cases": 3,
+    "optimize": true
+  }
+}
+```
+
+已有 prompt 与评测集时直接跑闭环：
+
+```jsonc
+{
+  "tool": "prompt_optimize",
+  "args": {
+    "task": "把句子改写成 Markdown 无序列表，每条一行，不加序号。",
+    "prompt": "把用户给的句子改写成列表。",
+    "cases": [{ "input": "苹果。香蕉。梨。", "expect": "- 苹果\n- 香蕉\n- 梨" }],
+    "rounds": 3
+  }
+}
+```
+
+只对比、不改写：
+
+```jsonc
+{
+  "tool": "prompt_score",
+  "args": {
+    "task": "同上",
+    "prompts": ["改成列表。", "把每句话拆成 Markdown 无序列表的一行，前缀 `- `，不要序号。"],
+    "casesFile": "./cases.jsonl"
+  }
+}
+```
+
+`casesFile` 接受 JSON 数组或 JSONL。`source: "current"` 让 `prompt_optimize` 以当前系统提示词为基线。
+
+## 配置
+
+优先级：内置默认 < `$DSH_HOME/prompt-optimizer.json` < `cordis.patch.yml` 行内 `config`。
+
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `provider` / `model` | `deepseek-account` / `deepseek-flash` | 目标模型 |
+| `judgeProvider` / `judgeModel` | 同目标模型 | 判定模型 |
+| `rounds` | `3` | 迭代轮数（1–12） |
+| `candidates` | `3` | 每轮候选数（1–8） |
+| `concurrency` | `3` | 并发调用数（1–16） |
+| `maxCalls` | `120` | 单次工具调用的调用上限 |
+| `lengthPenalty` | `0.3` | 每 1000 字符扣的分数（0–10 制） |
+| `temperature` | `0.7` | 候选生成温度 |
+| `maxTokens` | `1600` | 单次生成输出上限 |
+| `outDir` | `''` | 产物目录，空为 `<cwd>/.dsh-prompt-optimizer` |
+| `rewritePrompt` | 内置改写指令 | 输入框按钮使用的系统提示词 |
+| `unlimitedTokens` | `false` | 质量优先 |
+
+`rewritePrompt` / `unlimitedTokens` 由界面写入 `$DSH_HOME/prompt-optimizer.json`，原子写，只覆盖这两个键。
+
+## 端点
+
+| 端点 | 说明 |
+|---|---|
+| `POST /dsh-prompt-optimizer/optimize` | `{ text, prompt?, unlimitedTokens?, provider?, model? }` → `{ ok, text, ms, maxTokens, sourceChars, calls, repaired }` |
+| `GET /dsh-prompt-optimizer/settings` | 当前设置 + 默认值 + 长度上限 |
+| `PUT /dsh-prompt-optimizer/settings` | 接受 `{ rewritePrompt?, unlimitedTokens? }` |
+
+状态码：`400` 参数或 JSON 非法、空草稿、超长；`413` 请求体过大；`422` 改写丢占位符或返回空结果；`502` 模型失败；`503` 未挂载 llm。响应体带稳定的 `code`，客户端按 code 分支。
+
+## 产物
+
+`<outDir>/` 或 `<cwd>/.dsh-prompt-optimizer/<时间戳>[-seed]/`：
+
+| 文件 | 内容 |
+|---|---|
+| `seed.md` | 种子提示词（`prompt_seed`） |
+| `cases.jsonl` | 评测用例（`prompt_seed`） |
+| `best.md` | 最优提示词 |
+| `baseline.md` | 基线提示词 |
+| `report.md` | 结论、逐轮候选、逐例对比、最优全文、diff |
+| `diff.txt` | 行级 diff |
+| `rounds.jsonl` | 每轮每候选的分数与逐例理由 |
+
+## 约定（代码即规格）
+
+这些约定不只在文档里，每一条都有对应实现与测试：
+
+| 约定 | 实现 | 测试 |
+|---|---|---|
+| 总分 = 平均分 − 长度惩罚，质量优先时惩罚为 0 | `scoreOf()` · `lib/bench.js` | `tests/contracts.test.mjs` |
+| 占位符写法 `[a-z][a-z0-9_]*`，改写不得丢失 | `extractPlaceholders()` / `missingPlaceholders()` · `lib/placeholders.js` | `tests/contracts.test.mjs` |
+| 输入框改写丢占位符时补救一次，仍丢则报 `PLACEHOLDER_LOST` | `rewriteDraft()` · `lib/rewrite.js` | `tests/placeholders.test.mjs` |
+| 候选生成阶段丢占位符的候选直接丢弃 | `optimizePrompt()` · `lib/optimize.js` | `tests/placeholders.test.mjs` |
+| 恢复点只在首次替换写入，二次优化不覆盖 | `reduceComposer()` / `originalFor()` · `client.js` | `tests/client-bundle.test.mjs` |
+| 优化后手改草稿需二次确认 | `needsConfirm()` · `client.js` | `tests/client-bundle.test.mjs` |
+| 种子只校验结构，不判质量；解析失败只修一次格式 | `parseSeed()` / `generateSeed()` · `lib/seed.js` | `tests/seed.test.mjs` |
+| 设置写入只覆盖指定键，不碰手写配置 | `applySettingsPatch()` · `lib/client-routes.js` | `tests/client-routes.test.mjs` |
+
+模块划分与数据流见 [`docs/architecture.md`](docs/architecture.md)。
+
+## 局限
+
+- 长度用字符数计，不做 token 计数；中英混排时长度惩罚的强度不一致。
+- 判定模型有噪声：同一候选两次打分可能差 0.3–0.8。要稳定就加 `expect` 走规则判定。
+- 评测集少于 5 条时结论不可信，容易拟合噪声。
+- `prompt_seed` 的质量取决于 `pairs`；没有对照时规则由模型从任务推断。
+- 输入框按钮的渲染与交互未在真实页面中验证（需要启动 Electron 应用）。
+
+## 开发
+
+```bash
+node --test tests/*.test.mjs
+```
+
+测试用假 `ctx`（假 `llm.stream`、假 `slots`、假 req/res）跑完整链路，不需要网络与 DSH 进程。
+
+## 卸载
+
+```bash
+cd "<安装目录>/resources/runtime/cli"
+./bin/dsh.cmd plugin --profile desktop remove dsh-prompt-optimizer
+```
+
+再删除 `cordis.patch.yml` 里对应的 `insert` 段。
+
+## 许可
+
+MIT。

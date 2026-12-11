@@ -1,0 +1,12 @@
+# dsh-prompt-optimizer 的 bundle patch 层。
+#
+# package.json 的 `dsh.bundle.patch` 指向本文件。若本包只装在 profile 的
+# dependencies 里而没有登记进 `dsh.profile.bundles`，就把下面这一段手工粘到
+# `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 的顶层数组里。
+#
+# 注意：`config` 是整行替换而不是深合并。这里留空对象，所有可调项走
+# `$DSH_HOME/prompt-optimizer.json`（用户级）或这一行里的 config。
+- insert:
+    - id: prompt-optimizer
+      name: dsh-prompt-optimizer
+      config: {}

@@ -6,6 +6,20 @@ DeepSeek Harness 的提示词优化插件。Host 半身提供四个工具，浏�
 
 零运行时依赖，不 import 任何 `@deepseek-ai/*`：工具定义是手写 JSON Schema，浏览器半身是手写的 ModuleLoader bundle，没有构建步骤。
 
+## 界面
+
+输入框下方那一行：
+
+<img src="docs/images/composer-buttons.png" alt="输入框下方的四个控件：启动优化、改写篇幅、无限 token、改写提示词" width="720">
+
+左侧栏入口（与「插件」「自动化任务」并列）：
+
+<img src="docs/images/sidebar-entry.png" alt="左侧栏中的「提示词优化」入口" width="260">
+
+面板：开关、改写提示词编辑、最近优化、工具说明（首次安装时历史为空）：
+
+<img src="docs/images/panel.png" alt="提示词优化面板" width="720">
+
 ## 工具
 
 | 工具 | 作用 |

@@ -413,19 +413,19 @@ window.__ModuleLoader__.load({
         onClick: () => toggleSetting('unlimitedTokens'),
       }, expandRewrite ? '改写篇幅：展开' : '改写篇幅：紧凑'))
 
-      // ② 生成质量：改的是模型在对话里正常回答时的取向，与改写无关。
-      const qualityFirst = settings !== null && settings.generationQualityMode === true
+      // ② 无限 token：改的是模型在对话里正常回答时的取向，与改写无关。
+      const unlimited = settings !== null && settings.generationQualityMode === true
       buttons.push(h('button', {
         key: 'generation-quality',
         type: 'button',
-        style: buttonStyle({ active: qualityFirst, disabled: settings === null }),
+        style: buttonStyle({ active: unlimited, disabled: settings === null }),
         disabled: settings === null,
-        'aria-pressed': qualityFirst,
-        title: qualityFirst
-          ? '当前：系统提示词告诉模型「输出预算不是限制」，回答会展开细节'
-          : '当前：标准长度；打开后模型会把完整性放在简洁之前',
+        'aria-pressed': unlimited,
+        title: unlimited
+          ? '无限 token：开 —— 系统提示词已告诉模型输出预算不是限制，回答会展开细节'
+          : '无限 token：关 —— 打开后模型会把完整性放在简洁之前（不改真实输出上限）',
         onClick: () => toggleSetting('generationQualityMode'),
-      }, qualityFirst ? '生成质量：优先' : '生成质量：标准'))
+      }, unlimited ? '无限 token：开' : '无限 token：关'))
 
       buttons.push(h('button', {
         key: 'edit',

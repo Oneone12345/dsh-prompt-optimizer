@@ -63,6 +63,35 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 
 重启 DSH。改源码后需 `remove` 再 `add`：pnpm 对已安装的包报告 "Already up to date" 时不刷新文件。
 
+## 装到别人的机器上
+
+前提：对方已经装好 DeepSeek Harness（本插件是 DSH 插件，独立运行不了）。仓库公开，不需要授权。
+
+```bash
+cd "<对方的 DSH 安装目录>/resources/runtime/cli"
+
+# 方式一：git 依赖（对方 git 能正常连 github 时用这个）
+./bin/dsh.cmd plugin --profile desktop add 'github:Oneone12345/dsh-prompt-optimizer'
+
+# 方式二：tarball 地址（git 的 TLS/代理有问题时用这个，实测可用）
+./bin/dsh.cmd plugin --profile desktop add 'https://codeload.github.com/Oneone12345/dsh-prompt-optimizer/tar.gz/refs/heads/main'
+```
+
+装完**还差两步**，少一步都不生效：
+
+1. 在 `$DSH_HOME/profiles/desktop/cordis.patch.yml` 追加载入行（pnpm 只把包放进 `node_modules`，不会自动挂载）：
+
+   ```yaml
+   - insert:
+       - id: prompt-optimizer
+         name: dsh-prompt-optimizer
+         config: {}
+   ```
+
+2. **重启 DSH**。只刷新页面会出现「新 UI + 旧宿主」。
+
+验证：侧栏出现「提示词优化」图标，输入框下方出现 `启动优化` / `改写篇幅` / `无限 token` / `改写提示词`。少了哪个就说明版本不匹配，先确认进程启动时间晚于安装时间。
+
 ## 用法
 
 冷启动（从任务造出 prompt 与用例，再让闭环去改）：

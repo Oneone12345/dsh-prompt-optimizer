@@ -103,18 +103,25 @@ cd "<对方的 DSH 安装目录>/resources/runtime/cli"
 ./bin/dsh.cmd plugin --profile desktop add 'https://codeload.github.com/Oneone12345/dsh-prompt-optimizer/tar.gz/refs/heads/main'
 ```
 
-装完**还差两步**，少一步都不生效：
+装完**要重启 DSH**。只刷新页面会出现「新 UI + 旧宿主」。
 
-1. 在 `$DSH_HOME/profiles/desktop/cordis.patch.yml` 追加载入行（pnpm 只把包放进 `node_modules`，不会自动挂载）：
+挂载方式取决于 DSH 版本：
 
-   ```yaml
-   - insert:
-       - id: prompt-optimizer
-         name: dsh-prompt-optimizer
-         config: {}
-   ```
+| DSH 版本 | 是否需要手写挂载 |
+|---|---|
+| 0.3.0+ | 不需要。`dsh plugin add` 会把包登记进 `package.json` 的 `dsh.profile.bundles`，由本包的 bundle patch 自动插入条目 |
+| 0.2.x | 需要在 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 追加 `insert` 段 |
 
-2. **重启 DSH**。只刷新页面会出现「新 UI + 旧宿主」。
+0.2.x 的写法：
+
+```yaml
+- insert:
+    - id: prompt-optimizer
+      name: dsh-prompt-optimizer
+      config: {}
+```
+
+**别在 0.3.0+ 上手动加这段**：条目会被挂两次（bundles 一次、手写一次），同一个 id 重复插入。
 
 验证：侧栏出现「提示词优化」图标，输入框下方出现 `启动优化` / `改写篇幅` / `无限 token` / `改写提示词`。少了哪个就说明版本不匹配，先确认进程启动时间晚于安装时间。
 

@@ -114,6 +114,26 @@ window.__ModuleLoader__.load({
       },
     }
 
+    /**
+     * 运行记录的变化信号。
+     *
+     * 输入框按钮改写成功后要 bump 一次，让侧栏面板刷新 —— 否则用户点完按钮
+     * 打开面板还是「还没有记录」，会以为功能没生效。
+     */
+    const runsSignal = {
+      version: 0,
+      listeners: new Set(),
+      subscribe: listener => {
+        runsSignal.listeners.add(listener)
+        return () => runsSignal.listeners.delete(listener)
+      },
+      bump: () => {
+        runsSignal.version += 1
+        for (const listener of [...runsSignal.listeners]) listener()
+      },
+      peek: () => runsSignal.version,
+    }
+
     /** 首次读取的进行中 Promise，避免两个组件同时发 GET。 */
     let settingsLoading = null
 
@@ -400,6 +420,7 @@ window.__ModuleLoader__.load({
             stashBySession.set(sessionId, { original, applied: payload.text })
             dispatch({ type: 'success', original, text: payload.text })
             inputActions.setDraft(payload.text)
+            if (payload.runDir !== undefined) runsSignal.bump()
           })
           .catch((failure) => {
             // 失败不写草稿：停在原状态，光标和内容都不动。
@@ -678,6 +699,10 @@ window.__ModuleLoader__.load({
 
     /** 一行历史记录的摘要。 */
     function runSummary(record) {
+      if (record.kind === 'rewrite') {
+        const rewrite = record.rewrite ?? {}
+        return `改写 ${rewrite.charsBefore ?? 0} → ${rewrite.charsAfter ?? 0} 字`
+      }
       if (record.kind === 'seed' && record.best === null) {
         return `种子${record.cases ? ` · ${record.cases} 条用例` : ''}`
       }
@@ -690,21 +715,29 @@ window.__ModuleLoader__.load({
     /** 历史运行卡片：列表、详情、复制最优提示词。 */
     function RunsCard() {
       const [runs, setRuns] = React.useState(null)
+      const [root, setRoot] = React.useState('')
       const [detail, setDetail] = React.useState(null)
       const [error, setError] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const [notice, setNotice] = React.useState('')
+      const version = typeof React.useSyncExternalStore === 'function'
+        ? React.useSyncExternalStore(runsSignal.subscribe, runsSignal.peek)
+        : 0
 
       const load = () => {
         setBusy(true)
         setError('')
         requestJson('/runs?limit=10')
-          .then(payload => setRuns(payload.runs ?? []))
+          .then(payload => {
+            setRuns(payload.runs ?? [])
+            setRoot(typeof payload.root === 'string' ? payload.root : '')
+          })
           .catch(failure => setError(failure.message))
           .finally(() => setBusy(false))
       }
 
-      React.useEffect(() => { load() }, [])
+      // version 变化（按钮改写完成）时自动重载，不必手动点刷新。
+      React.useEffect(() => { load() }, [version])
 
       const open = name => {
         setBusy(true)
@@ -776,8 +809,11 @@ window.__ModuleLoader__.load({
       if (runs === null) {
         body.push(h('div', { key: 'loading', style: { fontSize: 12, opacity: 0.62 } }, busy ? '读取中…' : '暂无数据'))
       } else if (runs.length === 0) {
-        body.push(h('div', { key: 'empty', style: { fontSize: 12, opacity: 0.62, lineHeight: 1.6 } },
-          '还没有记录。跑一次「启动优化」或 prompt_seed 之后，这里会出现可回看的产物。'))
+        body.push(h('div', { key: 'empty', style: { fontSize: 12, opacity: 0.72, lineHeight: 1.7 } },
+          '还没有记录。点「启动优化」会留一条改写记录；带分数的记录来自 prompt_optimize / prompt_seed（在对话里调用）。'))
+        if (root !== '') {
+          body.push(h('div', { key: 'root', style: { fontSize: 11, opacity: 0.5, fontFamily: 'ui-monospace, Menlo, monospace', wordBreak: 'break-all' } }, root))
+        }
       } else {
         body.push(h('div', { key: 'rows', style: { display: 'flex', flexDirection: 'column', gap: 2 } },
           runs.map(run => h('button', {

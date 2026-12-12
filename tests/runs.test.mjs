@@ -16,7 +16,7 @@ import { listRuns, readRun, safeRunName, writeRunIndex } from '../lib/runs.js'
 import {
   baselineKey, compareWithBaseline, readBaseline, readBaselines, saveBaseline,
 } from '../lib/baselines.js'
-import { RUNS_ROUTE, registerClientRoutes } from '../lib/client-routes.js'
+import { OPTIMIZE_ROUTE, RUNS_ROUTE, registerClientRoutes } from '../lib/client-routes.js'
 import { apply } from '../index.js'
 
 const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-po-runs-'))
@@ -262,4 +262,42 @@ test('regression=false 时不测基线也不更新基线', async () => {
   }, {})
   assert.equal(value.regression, undefined)
   assert.doesNotMatch(value.summary, /回归基线/)
+})
+
+test('启动优化的一次改写也留记录，并出现在历史列表', async () => {
+  const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-po-rewrite-'))
+  const llm = {
+    stream() {
+      return (async function* generate() {
+        yield { type: 'text-delta', index: 0, text: '检查以下代码的问题：逐条列出。' }
+        yield { type: 'usage', usage: { inputTokens: 6, outputTokens: 8 } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  }
+  const child = fakeChild()
+  registerClientRoutes(child, { get: name => (name === 'llm' ? llm : undefined) }, { lengthPenalty: 0 }, baseDir)
+
+  const req = new PassThrough()
+  req.method = 'POST'
+  req.headers = {}
+  const res = fakeResponse()
+  child.routes.get(OPTIMIZE_ROUTE)(req, res)
+  req.end(JSON.stringify({ text: '帮我看看这段代码' }))
+  await settled(res)
+
+  assert.equal(res.statusCode, 200)
+  const payload = res.json()
+  assert.ok(payload.runDir, '响应应带记录目录')
+
+  const index = JSON.parse(await fs.readFile(path.join(payload.runDir, 'run.json'), 'utf8'))
+  assert.equal(index.kind, 'rewrite')
+  assert.equal(index.rewrite.charsBefore, 8)
+  assert.equal(index.rewrite.charsAfter, payload.resultChars)
+  assert.match(await fs.readFile(path.join(payload.runDir, 'after.md'), 'utf8'), /逐条列出/)
+
+  const list = fakeResponse()
+  child.routes.get(RUNS_ROUTE)(fakeRequest({ url: '/dsh-prompt-optimizer/runs' }), list)
+  await settled(list)
+  assert.ok(list.json().runs.some(run => run.kind === 'rewrite'), '改写记录应出现在历史列表')
 })

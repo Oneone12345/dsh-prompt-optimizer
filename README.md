@@ -2,6 +2,8 @@
 
 DeepSeek Harness 的提示词优化插件。Host 半身提供四个工具，浏览器半身在输入框下方加一行按钮。
 
+> **English** — A prompt optimizer plugin for DeepSeek Harness (DSH). It turns a task description into a seed prompt plus evaluation cases, then runs a `candidate → score → critique → rewrite` loop and reports what changed; the browser half adds one-click draft rewriting in the composer and a sidebar panel. Zero runtime dependencies, no build step, Node 22+.
+
 零运行时依赖，不 import 任何 `@deepseek-ai/*`：工具定义是手写 JSON Schema，浏览器半身是手写的 ModuleLoader bundle，没有构建步骤。
 
 ## 工具

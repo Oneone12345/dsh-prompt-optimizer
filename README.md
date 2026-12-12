@@ -8,17 +8,27 @@ DeepSeek Harness 的提示词优化插件。Host 半身提供四个工具，浏�
 
 ## 界面
 
-输入框下方那一行：
+一次完整的使用流程。写一句想做的事，点「启动优化」：
 
-<img src="docs/images/composer-buttons.png" alt="输入框下方的四个控件：启动优化、改写篇幅、无限 token、改写提示词" width="720">
+<img src="docs/images/composer-before.png" alt="输入框里写着「帮我看看这段代码有啥问题」，下方有启动优化按钮" width="720">
+
+草稿被整体替换成带输出契约的指令，同时出现「恢复原文」：
+
+<img src="docs/images/composer-after.png" alt="同一输入框已被改写为结构化指令，按钮行多出「恢复原文」" width="720">
+
+11 个字变成约 100 个字，多出来的是**执行者不猜也知道怎么做**的部分：逐条列出、每条含位置与判定依据、无问题时的输出、没给代码时的处理。
 
 左侧栏入口（与「插件」「自动化任务」并列）：
 
 <img src="docs/images/sidebar-entry.png" alt="左侧栏中的「提示词优化」入口" width="260">
 
-面板：开关、改写提示词编辑、最近优化、工具说明（首次安装时历史为空）：
+面板：开关、改写提示词编辑、最近优化、工具说明（这张是首次安装的空态）：
 
 <img src="docs/images/panel.png" alt="提示词优化面板" width="720">
+
+输入框下方的四个控件（含「恢复原文」出现前的常态）：
+
+<img src="docs/images/composer-buttons.png" alt="输入框下方的四个控件：启动优化、改写篇幅、无限 token、改写提示词" width="720">
 
 ## 工具
 

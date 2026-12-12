@@ -139,3 +139,22 @@ function INITIAL_STATE_START() {
   const { INITIAL_STATE, reduceComposer } = stateMachine()
   return reduceComposer(INITIAL_STATE, { type: 'start' })
 }
+
+test('能力清单决定渲染哪些开关：旧宿主不出现「无限 token」', () => {
+  const { visibleToggles, supports } = stateMachine()
+
+  const current = { features: ['rewritePrompt', 'unlimitedTokens', 'generationQualityMode'] }
+  assert.deepEqual(visibleToggles(current), { rewriteSize: true, unlimitedToken: true })
+
+  // 上一版宿主：只支持 unlimitedTokens，没有 generationQualityMode。
+  const older = { features: ['rewritePrompt', 'unlimitedTokens'] }
+  assert.deepEqual(visibleToggles(older), { rewriteSize: true, unlimitedToken: false })
+
+  // 更老的宿主根本不播报 features：按它确实支持的键走。
+  const legacy = { rewritePrompt: 'x', unlimitedTokens: false }
+  assert.equal(supports(legacy, 'unlimitedTokens'), true)
+  assert.equal(supports(legacy, 'generationQualityMode'), false)
+
+  // 设置还没读回来：一个都不渲染，避免闪一下再消失。
+  assert.deepEqual(visibleToggles(null), { rewriteSize: false, unlimitedToken: false })
+})

@@ -133,10 +133,12 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 | 端点 | 说明 |
 |---|---|
 | `POST /dsh-prompt-optimizer/optimize` | `{ text, prompt?, unlimitedTokens?, provider?, model? }` → `{ ok, text, ms, maxTokens, sourceChars, calls, repaired }` |
-| `GET /dsh-prompt-optimizer/settings` | 当前设置 + 默认值 + 长度上限 |
+| `GET /dsh-prompt-optimizer/settings` | 当前设置 + 默认值 + 长度上限 + `features`（可写字段清单） |
 | `PUT /dsh-prompt-optimizer/settings` | 接受 `{ rewritePrompt?, unlimitedTokens?, generationQualityMode? }` |
 
 状态码：`400` 参数或 JSON 非法、空草稿、超长；`413` 请求体过大；`422` 改写丢占位符（`PLACEHOLDER_LOST`）、输出被截断（`OUTPUT_TRUNCATED`）、只产出推理（`REASONING_ONLY`）、真空输出（`EMPTY_RESULT`）；`502` 模型失败；`503` 未挂载 llm。响应体带稳定的 `code`，客户端按 code 分支。
+
+`features` 是给浏览器半身的能力清单：页面刷新会加载新的 `client.js`，而宿主只有重启才换代码，客户端据此决定渲染哪些开关，避免旧宿主上出现「点了才报错」的按钮。
 
 改写类调用的推理档位取适配器播报的**最低档**（DeepSeek 为 `off`）：正文才是有用产出，思考只吃预算。被 `maxTokens` 截断时自动扩预算重试一次，仍失败才返回 `OUTPUT_TRUNCATED`。
 

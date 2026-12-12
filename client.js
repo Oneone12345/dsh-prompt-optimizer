@@ -206,6 +206,35 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * 宿主是否支持某个设置键。
+     *
+     * 页面刷新会加载新的 client.js，而宿主进程只有重启才换代码；没有这个判断，
+     * 旧宿主上会出现「按钮点了才报错」的哑弹。老宿主不播报 `features`，
+     * 按它当年确实支持的两个键处理。
+     *
+     * @param {object | null} settings - `GET /settings` 的响应。
+     * @param {string} key - 设置键名。
+     * @returns {boolean} 是否应渲染对应控件。
+     */
+    function supports(settings, key) {
+      const features = settings !== null && Array.isArray(settings.features) ? settings.features : null
+      if (features === null) return key === 'rewritePrompt' || key === 'unlimitedTokens'
+      return features.includes(key)
+    }
+
+    /**
+     * 当前该渲染哪些开关。
+     * @param {object | null} settings - 设置响应。
+     * @returns {{rewriteSize: boolean, unlimitedToken: boolean}} 两个开关的可见性。
+     */
+    function visibleToggles(settings) {
+      return {
+        rewriteSize: settings !== null && supports(settings, 'unlimitedTokens'),
+        unlimitedToken: settings !== null && supports(settings, 'generationQualityMode'),
+      }
+    }
+
     /** 本次优化的恢复点：已有恢复点就用最初原文，否则用当前草稿。 */
     function originalFor(state, draft) {
       return state.stash === null ? draft : state.stash.original
@@ -399,9 +428,11 @@ window.__ModuleLoader__.load({
         }, confirming ? '确认恢复（将丢弃修改）' : '恢复原文'))
       }
 
+      const toggles = visibleToggles(settings)
+
       // ① 改写篇幅：只管「启动优化」把草稿改写成指令这一步。
       const expandRewrite = settings !== null && settings.unlimitedTokens === true
-      buttons.push(h('button', {
+      if (toggles.rewriteSize) buttons.push(h('button', {
         key: 'rewrite-size',
         type: 'button',
         style: buttonStyle({ active: expandRewrite, disabled: settings === null }),
@@ -415,7 +446,7 @@ window.__ModuleLoader__.load({
 
       // ② 无限 token：改的是模型在对话里正常回答时的取向，与改写无关。
       const unlimited = settings !== null && settings.generationQualityMode === true
-      buttons.push(h('button', {
+      if (toggles.unlimitedToken) buttons.push(h('button', {
         key: 'generation-quality',
         type: 'button',
         style: buttonStyle({ active: unlimited, disabled: settings === null }),
@@ -564,7 +595,7 @@ window.__ModuleLoader__.load({
 
     // 纯函数状态机在浏览器里只被组件用；暴露出来是为了让离线测试直接驱动它，
     // 不必挂载 React。除测试外不要依赖这些名字。
-    exports.__state = { INITIAL_STATE, reduceComposer, originalFor, needsConfirm }
+    exports.__state = { INITIAL_STATE, reduceComposer, originalFor, needsConfirm, supports, visibleToggles }
 
     exports.name = 'prompt-optimizer'
     exports.inject = ['slots']

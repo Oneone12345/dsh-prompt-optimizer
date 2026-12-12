@@ -67,12 +67,25 @@ test('factory 返回 Cordis 插件形状，并注册 dock 条目', () => {
 
   plugin.apply(ctx)
 
-  assert.deepEqual(injected, ['conversation.composer.dock'])
-  assert.equal(registered.length, 1)
-  assert.equal(registered[0].options.name, 'conversation.composer.dock')
-  assert.equal(registered[0].options.id, 'prompt-optimizer', '用自建 id 才不会顶掉官方统计胶囊')
-  assert.equal(registered[0].options.order, -10)
-  assert.equal(typeof registered[0].component, 'function')
+  // 三处 UI：输入框下方一行、左侧栏图标、主区面板。
+  assert.deepEqual(injected, ['conversation.composer.dock', 'sidebar.panellist', 'main'])
+
+  const dock = registered.find(item => item.options.name === 'conversation.composer.dock')
+  assert.ok(dock, '应注册输入框 dock 条目')
+  assert.equal(dock.options.id, 'prompt-optimizer', '用自建 id 才不会顶掉官方统计胶囊')
+  assert.equal(dock.options.order, -10)
+
+  const panel = registered.find(item => item.options.name === 'sidebar.panellist')
+  assert.ok(panel, '应注册侧栏图标')
+  assert.equal(panel.options.id, 'prompt-optimizer')
+  assert.equal(panel.options.label, '提示词优化')
+  assert.equal(panel.options.order, 100, '排在官方条目之后')
+
+  const page = registered.find(item => item.options.name === 'main')
+  assert.ok(page, '应注册主区面板')
+  assert.equal(page.options.key, panel.options.id, '侧栏 id 与主区 key 必须一致，否则点了打不开')
+
+  for (const item of registered) assert.equal(typeof item.component, 'function')
 })
 
 /** 状态机来自模块导出的测试接缝（浏览器里只被组件使用）。 */

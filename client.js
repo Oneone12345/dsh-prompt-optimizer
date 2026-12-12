@@ -91,6 +91,55 @@ window.__ModuleLoader__.load({
       })
     }
 
+    // ────────────────────────────── 设置状态 ──────────────────────────────
+
+    /**
+     * 一份设置，多处使用。
+     *
+     * 输入框那一行和左侧栏面板都要读写同一份设置；各存各的话，
+     * 一处切换后另一处还显示旧值，用户会以为没生效。所以放模块级 store，
+     * 组件用 `useSyncExternalStore` 订阅。
+     */
+    const settingsStore = {
+      value: null,
+      listeners: new Set(),
+      get: () => settingsStore.value,
+      subscribe: listener => {
+        settingsStore.listeners.add(listener)
+        return () => settingsStore.listeners.delete(listener)
+      },
+      set: next => {
+        settingsStore.value = next
+        for (const listener of [...settingsStore.listeners]) listener()
+      },
+    }
+
+    /** 首次读取的进行中 Promise，避免两个组件同时发 GET。 */
+    let settingsLoading = null
+
+    /** 懒加载一次设置；失败也写入 null，界面按「能力未知」处理。 */
+    function ensureSettings() {
+      if (settingsStore.value !== null || settingsLoading !== null) return
+      settingsLoading = loadSettings()
+        .then(payload => settingsStore.set(payload))
+        .catch(() => settingsStore.set(null))
+        .finally(() => { settingsLoading = null })
+    }
+
+    /** 订阅设置。React 18+ 的 useSyncExternalStore；更老的版本退回 useState + effect。 */
+    function useSettings() {
+      const read = typeof React.useSyncExternalStore === 'function'
+        ? React.useSyncExternalStore(settingsStore.subscribe, settingsStore.get)
+        : undefined
+      const [fallback, setFallback] = React.useState(settingsStore.get())
+      React.useEffect(() => {
+        ensureSettings()
+        if (read !== undefined) return
+        return settingsStore.subscribe(() => setFallback(settingsStore.get()))
+      }, [])
+      return read !== undefined ? read : fallback
+    }
+
     // ────────────────────────────── 样式 ──────────────────────────────
 
     /** 按钮：用 currentColor 描边，深浅主题都跟着走，不依赖具体色值。 */
@@ -270,7 +319,7 @@ window.__ModuleLoader__.load({
       })
       const [error, setError] = React.useState('')
       const [confirming, setConfirming] = React.useState(false)
-      const [settings, setSettings] = React.useState(null)
+      const settings = useSettings()
       const [dialogOpen, setDialogOpen] = React.useState(false)
 
       const sessionRef = React.useRef(sessionId)
@@ -311,15 +360,6 @@ window.__ModuleLoader__.load({
         dispatch({ type: 'sent' })
         setConfirming(false)
       }, [phase])
-
-      /** 进页面读一次设置；失败就静默 —— 按钮仍可用，服务端会回落到自己的配置。 */
-      React.useEffect(() => {
-        let alive = true
-        loadSettings()
-          .then((payload) => { if (alive) setSettings(payload) })
-          .catch(() => { if (alive) setSettings(null) })
-        return () => { alive = false }
-      }, [])
 
       /** 显示一条会自己消失的错误。 */
       const showError = (message) => {
@@ -397,11 +437,12 @@ window.__ModuleLoader__.load({
       const toggleSetting = (key) => {
         if (settings === null) return
         const next = !(settings[key] === true)
-        setSettings({ ...settings, [key]: next })
+        settingsStore.set({ ...settings, [key]: next })
         saveSettings({ [key]: next })
-          .then((payload) => setSettings(payload))
+          .then((payload) => settingsStore.set(payload))
           .catch((failure) => {
-            setSettings(current => (current === null ? current : { ...current, [key]: !next }))
+            const current = settingsStore.get()
+            if (current !== null) settingsStore.set({ ...current, [key]: !next })
             showError(`保存开关失败：${failure.message}`)
           })
       }
@@ -479,7 +520,7 @@ window.__ModuleLoader__.load({
           settings,
           onClose: () => setDialogOpen(false),
           onSaved: (payload) => {
-            setSettings(payload)
+            settingsStore.set(payload)
             setDialogOpen(false)
           },
           onError: showError,
@@ -571,6 +612,215 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // ────────────────────────────── 左侧栏 ──────────────────────────────
+
+    /** 面板 id：侧栏图标与主区面板共用它配对。 */
+    const PANEL_ID = 'prompt-optimizer'
+
+    /**
+     * 侧栏图标。owner 只给 `size` 与 `active`，文字标签由注册时的 `label` 提供。
+     * 用 `currentColor` 描边，选中态跟随侧栏自己的文字色。
+     */
+    function OptimizerIcon(props) {
+      const size = props !== null && typeof props.size === 'number' ? props.size : 18
+      return h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.6,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      }, [
+        h('path', { key: 'lines', d: 'M4 7h8M4 12h5M4 17h8' }),
+        h('path', { key: 'spark', d: 'M17.5 4.5l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9L13.5 8.5l2.9-1.1z' }),
+      ])
+    }
+
+    /** 面板里的一张卡片。 */
+    function card(children) {
+      return h('div', {
+        style: {
+          padding: 16,
+          borderRadius: 12,
+          border: '1px solid',
+          borderColor: 'color-mix(in srgb, CanvasText 16%, transparent)',
+          background: 'color-mix(in srgb, CanvasText 3%, transparent)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+        },
+      }, children)
+    }
+
+    /** 小节标题。 */
+    function sectionTitle(text) {
+      return h('div', { style: { fontSize: 13, fontWeight: 500 } }, text)
+    }
+
+    const TOOL_ROWS = [
+      ['prompt_current', '读当前组装好的系统提示词：分段 + 全文 + 运行期上下文'],
+      ['prompt_seed', '任务描述（+ 真实改写对照）→ 种子提示词 + 评测用例，可直连闭环'],
+      ['prompt_optimize', '在评测集上跑候选 → 打分 → 批评 → 重写的多轮闭环'],
+      ['prompt_score', '只评测不改写：A/B 对比与改回之后的回归复核'],
+    ]
+
+    /** 左侧栏面板：设置与工具清单。 */
+    function OptimizerPage() {
+      const settings = useSettings()
+      const [text, setText] = React.useState('')
+      const [notice, setNotice] = React.useState(null)
+      const [saving, setSaving] = React.useState(false)
+
+      // 设置读到之前 textarea 是空的；只在空的时候灌入，避免覆盖用户正在输入的内容。
+      React.useEffect(() => {
+        if (settings !== null && text === '') setText(settings.rewritePrompt)
+      }, [settings, text])
+
+      const toggles = visibleToggles(settings)
+      const featureKnown = settings !== null
+
+      const toggle = (key) => {
+        const current = settingsStore.get()
+        if (current === null) return
+        const next = !(current[key] === true)
+        settingsStore.set({ ...current, [key]: next })
+        saveSettings({ [key]: next })
+          .then(payload => settingsStore.set(payload))
+          .catch((failure) => {
+            const held = settingsStore.get()
+            if (held !== null) settingsStore.set({ ...held, [key]: !next })
+            setNotice({ ok: false, text: `保存失败：${failure.message}` })
+          })
+      }
+
+      const savePrompt = () => {
+        if (saving) return
+        const trimmed = text.trim()
+        if (trimmed === '') {
+          setNotice({ ok: false, text: '改写提示词不能为空；想恢复默认请点「恢复默认」。' })
+          return
+        }
+        setSaving(true)
+        setNotice(null)
+        saveSettings({ rewritePrompt: trimmed })
+          .then((payload) => {
+            settingsStore.set(payload)
+            setText(payload.rewritePrompt)
+            setNotice({ ok: true, text: '已保存' })
+          })
+          .catch((failure) => setNotice({ ok: false, text: `保存失败：${failure.message}` }))
+          .finally(() => setSaving(false))
+      }
+
+      const rows = []
+
+      if (!featureKnown) {
+        rows.push(card([
+          h('div', { key: 't', style: { fontSize: 13, fontWeight: 500 } }, '宿主未响应'),
+          h('div', { key: 'd', style: { fontSize: 12, opacity: 0.7, lineHeight: 1.6 } },
+            '读不到设置接口。宿主编译版本可能早于本页面：重启 DSH 后再试一次。'),
+        ]))
+      }
+
+      rows.push(card([
+        sectionTitle('开关'),
+        h('div', { key: 'toggles', style: { display: 'flex', gap: 8, flexWrap: 'wrap' } }, [
+          toggles.rewriteSize ? h('button', {
+            key: 'rewrite',
+            type: 'button',
+            style: buttonStyle({ active: settings.unlimitedTokens === true, disabled: !featureKnown }),
+            onClick: () => toggle('unlimitedTokens'),
+          }, settings.unlimitedTokens === true ? '改写篇幅：展开' : '改写篇幅：紧凑') : null,
+          toggles.unlimitedToken ? h('button', {
+            key: 'unlimited',
+            type: 'button',
+            style: buttonStyle({ active: settings.generationQualityMode === true, disabled: !featureKnown }),
+            onClick: () => toggle('generationQualityMode'),
+          }, settings.generationQualityMode === true ? '无限 token：开' : '无限 token：关') : null,
+        ].filter(Boolean)),
+        h('div', { key: 'hint', style: { fontSize: 11, opacity: 0.62, lineHeight: 1.6 } },
+          '「改写篇幅」只影响启动优化那一步；「无限 token」影响对话里正常回答的取向。'),
+      ]))
+
+      rows.push(card([
+        sectionTitle('改写提示词'),
+        h('div', { key: 'd', style: { fontSize: 12, opacity: 0.7, lineHeight: 1.6 } },
+          '启动优化把草稿交给模型时会带上这段指令。写清你要的风格与边界。'),
+        h('textarea', {
+          key: 'area',
+          style: { ...textareaStyle, minHeight: 200, background: 'Field', color: 'FieldText' },
+          value: text,
+          spellCheck: false,
+          onChange: event => setText(event.target.value),
+        }),
+        h('div', { key: 'actions', style: { display: 'flex', gap: 8, alignItems: 'center' } }, [
+          h('button', {
+            key: 'save',
+            type: 'button',
+            style: buttonStyle({ disabled: saving || !featureKnown }),
+            disabled: saving || !featureKnown,
+            onClick: savePrompt,
+          }, saving ? '保存中…' : '保存'),
+          h('button', {
+            key: 'reset',
+            type: 'button',
+            style: buttonStyle({ disabled: !featureKnown }),
+            disabled: !featureKnown,
+            onClick: () => settings && setText(settings.defaults.rewritePrompt),
+          }, '恢复默认'),
+          h('span', { key: 'len', style: { fontSize: 11, opacity: 0.62 } },
+            `${text.length} / ${settings === null || settings.limits === undefined ? '—' : settings.limits.rewritePrompt} 字符`),
+        ]),
+        notice === null ? null : h('div', {
+          key: 'notice',
+          style: { fontSize: 11, color: notice.ok ? 'inherit' : '#e5484d', opacity: notice.ok ? 0.66 : 1 },
+        }, notice.text),
+      ].filter(Boolean)))
+
+      rows.push(card([
+        sectionTitle('工具'),
+        ...TOOL_ROWS.map(([name, desc]) => h('div', {
+          key: name,
+          style: { display: 'flex', gap: 10, fontSize: 12, lineHeight: 1.7 },
+        }, [
+          h('code', {
+            key: 'n',
+            style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', opacity: 0.9, minWidth: 128 },
+          }, name),
+          h('span', { key: 'd', style: { opacity: 0.72 } }, desc),
+        ])),
+      ]))
+
+      rows.push(card([
+        sectionTitle('产物'),
+        h('div', { key: 'd', style: { fontSize: 12, opacity: 0.72, lineHeight: 1.7 } },
+          '默认写到当前会话工作目录下的 .dsh-prompt-optimizer/<时间戳>/：report.md、best.md、'
+          + 'baseline.md、diff.txt、rounds.jsonl；prompt_seed 另外产出 seed.md 与 cases.jsonl。'),
+      ]))
+
+      return h('div', {
+        style: {
+          height: '100%',
+          overflowY: 'auto',
+          padding: '28px 32px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+          color: 'CanvasText',
+          fontFamily: 'inherit',
+          maxWidth: 860,
+        },
+      }, [
+        h('div', { key: 'title', style: { fontSize: 15, fontWeight: 500 } }, '提示词优化'),
+        h('div', { key: 'sub', style: { fontSize: 12, opacity: 0.66, lineHeight: 1.6 } },
+          '输入框下方的按钮负责单次改写；这里的开关与改写指令对两边同时生效。'),
+        ...rows,
+      ])
+    }
+
     // ────────────────────────────── 插件 ──────────────────────────────
 
     /** 注册 dock 条目；槽位不存在时 `inject` 会等它出现再跑。 */
@@ -578,6 +828,18 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register(
         { name: 'conversation.composer.dock', id: 'prompt-optimizer', order: -10 },
         OptimizerDock,
+      ))
+
+      // 左侧栏图标：id 与下面主区面板的 key 相同，owner 据此配对。
+      ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+        { name: 'sidebar.panellist', id: PANEL_ID, order: 100, label: '提示词优化' },
+        OptimizerIcon,
+      ))
+
+      // 选中侧栏图标时渲染的主区页面。
+      ctx.slots.inject('main', () => ctx.slots.register(
+        { name: 'main', key: PANEL_ID },
+        OptimizerPage,
       ))
 
       // 插件停用/重载：中止所有在飞请求，别让页面卸载后还在烧 token。

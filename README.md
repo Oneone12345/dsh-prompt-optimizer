@@ -15,7 +15,15 @@ DeepSeek Harness 的提示词优化插件。Host 半身提供四个工具，浏�
 
 ## 输入框按钮
 
-挂载点：`conversation.composer.dock`，`id: prompt-optimizer`，`order: -10`。该槽位是 list 类型，新 id 与官方统计胶囊并列。`conversation.composer.bar` 是 single 槽位，注册后接管整个输入栏。
+三处 UI：
+
+| 位置 | 槽位 | 注册参数 |
+|---|---|---|
+| 输入框下方一行 | `conversation.composer.dock`（list） | `id: prompt-optimizer`、`order: -10` |
+| 左侧栏图标 | `sidebar.panellist`（list） | `id: prompt-optimizer`、`order: 100`、`label: 提示词优化` |
+| 主区面板 | `main`（keyed） | `key: prompt-optimizer`（与侧栏 id 配对） |
+
+侧栏图标与主区面板靠 id/key 配对，点图标即打开面板；面板里是开关、改写提示词编辑、工具清单与产物说明。设置状态用一份模块级 store + `useSyncExternalStore` 共享，页面与输入框按钮不会显示不一致。
 
 | 控件 | 行为 |
 |---|---|

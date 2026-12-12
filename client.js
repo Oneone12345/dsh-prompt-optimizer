@@ -712,6 +712,36 @@ window.__ModuleLoader__.load({
       return `${before} → ${after}${delta}`
     }
 
+    /** 只读文本块的样式：报告、改写前后共用。 */
+    const preStyle = {
+      margin: 0,
+      maxHeight: 320,
+      overflow: 'auto',
+      fontSize: 11,
+      lineHeight: 1.6,
+      padding: 10,
+      borderRadius: 8,
+      border: '1px solid',
+      borderColor: 'color-mix(in srgb, CanvasText 16%, transparent)',
+      background: 'Field',
+      color: 'FieldText',
+      whiteSpace: 'pre-wrap',
+    }
+
+    /**
+     * 一段带标题的只读文本。
+     * @param {string} key - React key。
+     * @param {string} label - 标题。
+     * @param {string} value - 文本内容。
+     * @returns {object} 元素。
+     */
+    function textBlock(key, label, value) {
+      return h('div', { key, style: { display: 'flex', flexDirection: 'column', gap: 6 } }, [
+        h('div', { key: 'l', style: { fontSize: 11, opacity: 0.62 } }, label),
+        h('pre', { key: 'v', style: preStyle }, value),
+      ])
+    }
+
     /** 历史运行卡片：列表、详情、复制最优提示词。 */
     function RunsCard() {
       const [runs, setRuns] = React.useState(null)
@@ -762,8 +792,28 @@ window.__ModuleLoader__.load({
 
       if (detail !== null) {
         const record = detail.record ?? {}
+        const kind = record.kind ?? 'optimize'
+        // 不同来源的产物不同：改写只有前后两份文本，闭环才有报告。
+        const copyText = detail.best ?? detail.after ?? ''
+        const copyLabel = detail.best === undefined ? '复制改写结果' : '复制最优提示词'
+
+        const blocks = []
+        if (detail.report) blocks.push(textBlock('report', '报告', detail.report))
+        if (kind === 'rewrite') {
+          blocks.push(textBlock('before', '改写前', detail.before ?? '（没有留存原稿）'))
+          blocks.push(textBlock('after', '改写后', detail.after ?? '（没有留存结果）'))
+        } else if (kind === 'seed' && !detail.report) {
+          if (detail.seed) blocks.push(textBlock('seed', '种子提示词', detail.seed))
+          if (detail.cases) blocks.push(textBlock('cases', '评测用例', detail.cases))
+        } else if (blocks.length === 0) {
+          blocks.push(h('div', {
+            key: 'none',
+            style: { fontSize: 12, opacity: 0.7, lineHeight: 1.7 },
+          }, '这次运行没有留下可读产物：可能是旧版本目录，或写到一半被中断。'))
+        }
+
         return card([
-          h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: 8 } }, [
+          h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } }, [
             h('button', {
               key: 'back',
               type: 'button',
@@ -773,34 +823,20 @@ window.__ModuleLoader__.load({
             h('span', { key: 'meta', style: { fontSize: 11, opacity: 0.62 } },
               `${formatWhen(record.startedAt)} · ${runSummary(record)}`),
           ]),
-          record.task ? h('div', { key: 'task', style: { fontSize: 12, opacity: 0.78, lineHeight: 1.6 } }, record.task) : null,
-          h('div', { key: 'acts', style: { display: 'flex', gap: 8 } }, [
+          record.task
+            ? h('div', { key: 'task', style: { fontSize: 12, opacity: 0.78, lineHeight: 1.6 } }, record.task)
+            : null,
+          h('div', { key: 'acts', style: { display: 'flex', gap: 8, alignItems: 'center' } }, [
             h('button', {
               key: 'copy',
               type: 'button',
-              style: buttonStyle({ disabled: !detail.best }),
-              disabled: !detail.best,
-              onClick: () => copy(detail.best),
-            }, '复制最优提示词'),
+              style: buttonStyle({ disabled: copyText === '' }),
+              disabled: copyText === '',
+              onClick: () => copy(copyText),
+            }, copyLabel),
             notice === '' ? null : h('span', { key: 'n', style: { fontSize: 11, opacity: 0.62 } }, notice),
           ].filter(Boolean)),
-          h('pre', {
-            key: 'report',
-            style: {
-              margin: 0,
-              maxHeight: 320,
-              overflow: 'auto',
-              fontSize: 11,
-              lineHeight: 1.6,
-              padding: 10,
-              borderRadius: 8,
-              border: '1px solid',
-              borderColor: 'color-mix(in srgb, CanvasText 16%, transparent)',
-              background: 'Field',
-              color: 'FieldText',
-              whiteSpace: 'pre-wrap',
-            },
-          }, detail.report ?? '（这次运行没有 report.md）'),
+          ...blocks,
         ].filter(Boolean))
       }
 

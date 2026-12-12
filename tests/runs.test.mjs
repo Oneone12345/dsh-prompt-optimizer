@@ -300,4 +300,10 @@ test('启动优化的一次改写也留记录，并出现在历史列表', async
   child.routes.get(RUNS_ROUTE)(fakeRequest({ url: '/dsh-prompt-optimizer/runs' }), list)
   await settled(list)
   assert.ok(list.json().runs.some(run => run.kind === 'rewrite'), '改写记录应出现在历史列表')
+
+  // 改写记录没有 report.md，详情页要能靠 before/after 展示。
+  const detail = await readRun(path.dirname(payload.runDir), path.basename(payload.runDir))
+  assert.equal(detail.report, undefined, '单次改写不产出报告')
+  assert.match(detail.before, /帮我看看这段代码/)
+  assert.match(detail.after, /逐条列出/)
 })

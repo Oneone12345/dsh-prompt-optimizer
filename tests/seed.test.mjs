@@ -12,6 +12,10 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { apply } from '../index.js'
+
+// 隔离 $DSH_HOME：这些用例会跑完整的工具链路，基线文件必须写在临时目录，
+// 不能污染真实的 ~/.dsh。
+process.env.DSH_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-po-home-'))
 import {
   SEED_REPAIR_SYSTEM,
   SEED_SYSTEM,

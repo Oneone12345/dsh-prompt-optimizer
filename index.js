@@ -70,7 +70,7 @@ export function apply(ctx, config) {
   // 浏览器半身（client.js）的输入框按钮走这三个端点，而不是发起一轮对话。
   // webServer 是可选能力：晚到就晚接，不阻塞 apply。
   ctx.inject(['webServer'], (child) => {
-    child.effect(() => registerClientRoutes(child, ctx, config))
+    child.effect(() => registerClientRoutes(child, ctx, config, baseDir))
   })
 
   // 「生成质量」开关通过系统提示词段生效：每轮组装时求值，关闭返回空串。

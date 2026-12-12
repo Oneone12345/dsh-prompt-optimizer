@@ -143,6 +143,7 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 | `POST /dsh-prompt-optimizer/optimize` | `{ text, prompt?, unlimitedTokens?, provider?, model? }` → `{ ok, text, ms, maxTokens, sourceChars, calls, repaired }` |
 | `GET /dsh-prompt-optimizer/settings` | 当前设置 + 默认值 + 长度上限 + `features`（可写字段清单） |
 | `PUT /dsh-prompt-optimizer/settings` | 接受 `{ rewritePrompt?, unlimitedTokens?, generationQualityMode? }` |
+| `GET /dsh-prompt-optimizer/runs` | 历史运行列表（`?limit=`）；`?name=` 取单次详情（索引 + 报告 + 最优提示词） |
 
 状态码：`400` 参数或 JSON 非法、空草稿、超长；`413` 请求体过大；`422` 改写丢占位符（`PLACEHOLDER_LOST`）、输出被截断（`OUTPUT_TRUNCATED`）、只产出推理（`REASONING_ONLY`）、真空输出（`EMPTY_RESULT`）；`502` 模型失败；`503` 未挂载 llm。响应体带稳定的 `code`，客户端按 code 分支。
 
@@ -163,6 +164,19 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 | `report.md` | 结论、逐轮候选、逐例对比、最优全文、diff |
 | `diff.txt` | 行级 diff |
 | `rounds.jsonl` | 每轮每候选的分数与逐例理由 |
+| `run.json` | 机器可读索引：任务、基线/最优分数、轮数、调用数、用例数 |
+
+## 历史与回归基线
+
+每次运行都会在产物目录写一份 `run.json`，面板里的「最近优化」据此列出历史：时间、基线→最优、任务摘要；点开可看报告并一键复制最优提示词。没有索引的旧目录按 `best.md` 的时间兜底显示，不会被丢掉。
+
+**回归基线**（`regression: true`，默认开）：同一任务 + **同一批评测用例**的最优结果会存到 `$DSH_HOME/prompt-optimizer-baselines.json`。下次运行先在**当前用例**上重跑旧最优，得到可比分数，再与本次最优对照：
+
+- 高于基线 → 正常采纳，基线更新
+- 持平 → 「没有实质改进」
+- 低于基线 → 报告与摘要标 `⛔ 不如回归基线，建议保留旧版本`，不静默采纳
+
+基线键取「任务描述 + 排序后的用例输入」的哈希：换了用例就不比，避免拿两把尺子量。
 
 ## 约定（代码即规格）
 
@@ -179,6 +193,8 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 | 种子只校验结构，不判质量；解析失败只修一次格式 | `parseSeed()` / `generateSeed()` · `lib/seed.js` | `tests/seed.test.mjs` |
 | 设置写入只覆盖指定键，不碰手写配置 | `applySettingsPatch()` · `lib/client-routes.js` | `tests/client-routes.test.mjs` |
 | 生成质量段：关闭时求值为空串、以 order 400 进系统提示词 | `registerGenerationQualitySection()` · `lib/generation-quality.js` | `tests/generation-quality.test.mjs` |
+| 历史列表只读、目录名白名单校验，拒绝 `..` 与路径分隔符 | `safeRunName()` / `listRuns()` · `lib/runs.js` | `tests/runs.test.mjs` |
+| 基线只保留更高分；键 = 任务 + 排序后用例输入 | `saveBaseline()` / `baselineKey()` · `lib/baselines.js` | `tests/runs.test.mjs` |
 
 模块划分与数据流见 [`docs/architecture.md`](docs/architecture.md)。
 

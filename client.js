@@ -667,6 +667,161 @@ window.__ModuleLoader__.load({
       ['prompt_score', '只评测不改写：A/B 对比与改回之后的回归复核'],
     ]
 
+    /** 把 ISO 时间格式化成「MM-DD HH:mm」，本地时区。 */
+    function formatWhen(iso) {
+      if (typeof iso !== 'string' || iso === '') return '—'
+      const date = new Date(iso)
+      if (Number.isNaN(date.getTime())) return iso
+      const pad = value => String(value).padStart(2, '0')
+      return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+    }
+
+    /** 一行历史记录的摘要。 */
+    function runSummary(record) {
+      if (record.kind === 'seed' && record.best === null) {
+        return `种子${record.cases ? ` · ${record.cases} 条用例` : ''}`
+      }
+      const before = record.baseline && typeof record.baseline.score === 'number' ? record.baseline.score.toFixed(1) : '—'
+      const after = record.best && typeof record.best.score === 'number' ? record.best.score.toFixed(1) : '—'
+      const delta = typeof record.delta === 'number' ? `（${record.delta > 0 ? '+' : ''}${record.delta.toFixed(1)}）` : ''
+      return `${before} → ${after}${delta}`
+    }
+
+    /** 历史运行卡片：列表、详情、复制最优提示词。 */
+    function RunsCard() {
+      const [runs, setRuns] = React.useState(null)
+      const [detail, setDetail] = React.useState(null)
+      const [error, setError] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [notice, setNotice] = React.useState('')
+
+      const load = () => {
+        setBusy(true)
+        setError('')
+        requestJson('/runs?limit=10')
+          .then(payload => setRuns(payload.runs ?? []))
+          .catch(failure => setError(failure.message))
+          .finally(() => setBusy(false))
+      }
+
+      React.useEffect(() => { load() }, [])
+
+      const open = name => {
+        setBusy(true)
+        setError('')
+        setNotice('')
+        requestJson(`/runs?name=${encodeURIComponent(name)}`)
+          .then(payload => setDetail(payload))
+          .catch(failure => setError(failure.message))
+          .finally(() => setBusy(false))
+      }
+
+      const copy = text => {
+        if (typeof text !== 'string' || text === '') return
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text)
+            .then(() => setNotice('已复制最优提示词'))
+            .catch(() => setNotice('复制失败，请手动选中'))
+          return
+        }
+        setNotice('当前环境不支持剪贴板，请手动选中')
+      }
+
+      if (detail !== null) {
+        const record = detail.record ?? {}
+        return card([
+          h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: 8 } }, [
+            h('button', {
+              key: 'back',
+              type: 'button',
+              style: buttonStyle({}),
+              onClick: () => { setDetail(null); setNotice(''); load() },
+            }, '返回列表'),
+            h('span', { key: 'meta', style: { fontSize: 11, opacity: 0.62 } },
+              `${formatWhen(record.startedAt)} · ${runSummary(record)}`),
+          ]),
+          record.task ? h('div', { key: 'task', style: { fontSize: 12, opacity: 0.78, lineHeight: 1.6 } }, record.task) : null,
+          h('div', { key: 'acts', style: { display: 'flex', gap: 8 } }, [
+            h('button', {
+              key: 'copy',
+              type: 'button',
+              style: buttonStyle({ disabled: !detail.best }),
+              disabled: !detail.best,
+              onClick: () => copy(detail.best),
+            }, '复制最优提示词'),
+            notice === '' ? null : h('span', { key: 'n', style: { fontSize: 11, opacity: 0.62 } }, notice),
+          ].filter(Boolean)),
+          h('pre', {
+            key: 'report',
+            style: {
+              margin: 0,
+              maxHeight: 320,
+              overflow: 'auto',
+              fontSize: 11,
+              lineHeight: 1.6,
+              padding: 10,
+              borderRadius: 8,
+              border: '1px solid',
+              borderColor: 'color-mix(in srgb, CanvasText 16%, transparent)',
+              background: 'Field',
+              color: 'FieldText',
+              whiteSpace: 'pre-wrap',
+            },
+          }, detail.report ?? '（这次运行没有 report.md）'),
+        ].filter(Boolean))
+      }
+
+      const body = []
+      if (error !== '') body.push(h('div', { key: 'err', style: { fontSize: 11, color: '#e5484d' } }, error))
+      if (runs === null) {
+        body.push(h('div', { key: 'loading', style: { fontSize: 12, opacity: 0.62 } }, busy ? '读取中…' : '暂无数据'))
+      } else if (runs.length === 0) {
+        body.push(h('div', { key: 'empty', style: { fontSize: 12, opacity: 0.62, lineHeight: 1.6 } },
+          '还没有记录。跑一次「启动优化」或 prompt_seed 之后，这里会出现可回看的产物。'))
+      } else {
+        body.push(h('div', { key: 'rows', style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+          runs.map(run => h('button', {
+            key: run.dir,
+            type: 'button',
+            style: {
+              display: 'flex',
+              gap: 10,
+              alignItems: 'baseline',
+              width: '100%',
+              textAlign: 'left',
+              padding: '6px 8px',
+              borderRadius: 8,
+              border: 'none',
+              background: 'transparent',
+              color: 'inherit',
+              fontFamily: 'inherit',
+              cursor: 'pointer',
+            },
+            onClick: () => open(run.dir),
+          }, [
+            h('span', { key: 'w', style: { fontSize: 11, opacity: 0.62, minWidth: 84 } }, formatWhen(run.startedAt)),
+            h('span', { key: 's', style: { fontSize: 12, minWidth: 128 } }, runSummary(run)),
+            h('span', {
+              key: 't',
+              style: { fontSize: 11, opacity: 0.72, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+            }, run.task || (run.legacy ? '（旧记录，没有索引）' : '')),
+          ])),
+        ))
+      }
+
+      body.push(h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: 8 } }, [
+        h('button', {
+          key: 'refresh',
+          type: 'button',
+          style: buttonStyle({ disabled: busy }),
+          disabled: busy,
+          onClick: load,
+        }, busy ? '读取中…' : '刷新'),
+      ]))
+
+      return card([sectionTitle('最近优化'), ...body])
+    }
+
     /** 左侧栏面板：设置与工具清单。 */
     function OptimizerPage() {
       const settings = useSettings()
@@ -779,6 +934,8 @@ window.__ModuleLoader__.load({
           style: { fontSize: 11, color: notice.ok ? 'inherit' : '#e5484d', opacity: notice.ok ? 0.66 : 1 },
         }, notice.text),
       ].filter(Boolean)))
+
+      rows.push(h(RunsCard, { key: 'runs' }))
 
       rows.push(card([
         sectionTitle('工具'),

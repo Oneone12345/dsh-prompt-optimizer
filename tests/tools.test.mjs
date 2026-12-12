@@ -10,6 +10,10 @@ import path from 'node:path'
 
 import { apply } from '../index.js'
 
+// 隔离 $DSH_HOME：这些用例会跑完整的工具链路，基线文件必须写在临时目录，
+// 不能污染真实的 ~/.dsh。
+process.env.DSH_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-po-home-'))
+
 /** 假上下文：llm.stream 走固定分支，systemPrompt 返回两段内容。 */
 function fakeCtx() {
   const registered = []

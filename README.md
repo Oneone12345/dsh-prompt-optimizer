@@ -21,7 +21,8 @@ DeepSeek Harness 的提示词优化插件。Host 半身提供四个工具，浏�
 |---|---|
 | 启动优化 | 用改写指令把草稿改写成可执行指令，成功后整体替换草稿 |
 | 恢复原文 | 回到最初那份草稿 |
-| 无限 token | 质量优先开关：指令追加「不计 token、只求质量」，输出上限 8192，评测长度惩罚归零 |
+| 改写篇幅：紧凑/展开 | 只影响「启动优化」把草稿改写成指令这一步：展开时不限篇幅（8192），评测长度惩罚归零 |
+| 生成质量：标准/优先 | 影响 agent 正常回答：系统提示词里声明「输出预算不是限制」，完整性优先 |
 | 改写提示词 | 编辑并保存驱动改写的系统提示词 |
 
 状态机三态，按 `sessionId` 隔离：
@@ -122,9 +123,10 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 | `maxTokens` | `1600` | 单次生成输出上限 |
 | `outDir` | `''` | 产物目录，空为 `<cwd>/.dsh-prompt-optimizer` |
 | `rewritePrompt` | 内置改写指令 | 输入框按钮使用的系统提示词 |
-| `unlimitedTokens` | `false` | 质量优先 |
+| `unlimitedTokens` | `false` | 改写篇幅展开（只管「启动优化」） |
+| `generationQualityMode` | `false` | 生成质量优先（给 agent 的系统提示词段） |
 
-`rewritePrompt` / `unlimitedTokens` 由界面写入 `$DSH_HOME/prompt-optimizer.json`，原子写，只覆盖这两个键。
+`rewritePrompt` / `unlimitedTokens` / `generationQualityMode` 由界面写入 `$DSH_HOME/prompt-optimizer.json`，原子写，只覆盖这三个键。
 
 ## 端点
 
@@ -132,7 +134,7 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 |---|---|
 | `POST /dsh-prompt-optimizer/optimize` | `{ text, prompt?, unlimitedTokens?, provider?, model? }` → `{ ok, text, ms, maxTokens, sourceChars, calls, repaired }` |
 | `GET /dsh-prompt-optimizer/settings` | 当前设置 + 默认值 + 长度上限 |
-| `PUT /dsh-prompt-optimizer/settings` | 接受 `{ rewritePrompt?, unlimitedTokens? }` |
+| `PUT /dsh-prompt-optimizer/settings` | 接受 `{ rewritePrompt?, unlimitedTokens?, generationQualityMode? }` |
 
 状态码：`400` 参数或 JSON 非法、空草稿、超长；`413` 请求体过大；`422` 改写丢占位符（`PLACEHOLDER_LOST`）、输出被截断（`OUTPUT_TRUNCATED`）、只产出推理（`REASONING_ONLY`）、真空输出（`EMPTY_RESULT`）；`502` 模型失败；`503` 未挂载 llm。响应体带稳定的 `code`，客户端按 code 分支。
 
@@ -166,6 +168,7 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 | 优化后手改草稿需二次确认 | `needsConfirm()` · `client.js` | `tests/client-bundle.test.mjs` |
 | 种子只校验结构，不判质量；解析失败只修一次格式 | `parseSeed()` / `generateSeed()` · `lib/seed.js` | `tests/seed.test.mjs` |
 | 设置写入只覆盖指定键，不碰手写配置 | `applySettingsPatch()` · `lib/client-routes.js` | `tests/client-routes.test.mjs` |
+| 生成质量段：关闭时求值为空串、以 order 400 进系统提示词 | `registerGenerationQualitySection()` · `lib/generation-quality.js` | `tests/generation-quality.test.mjs` |
 
 模块划分与数据流见 [`docs/architecture.md`](docs/architecture.md)。
 
@@ -175,6 +178,7 @@ cd "<DeepSeek Harness 安装目录>/resources/runtime/cli"
 - 判定模型有噪声：同一候选两次打分可能差 0.3–0.8。要稳定就加 `expect` 走规则判定。
 - 评测集少于 5 条时结论不可信，容易拟合噪声。
 - `prompt_seed` 的质量取决于 `pairs`；没有对照时规则由模型从任务推断。
+- 「生成质量」是**提示词层面**的取向，不改模型的实际输出上限；真正的输出 cap 由模型/适配器决定，触顶时 DSH 会显示琥珀色警告。
 - 评测的目标模型调用使用适配器默认推理档位（贴近线上行为），所以复杂用例可能被推理吃掉输出预算；这类用例会带「调用失败：…截断…」的理由，不会被静默计成 0 分。
 - 输入框按钮已在真实页面渲染并成功发出改写请求；「恢复原文 / 二次确认 / 设置弹层」三条交互路径尚未在真实页面里逐个复核。
 

@@ -25,6 +25,8 @@
  */
 import { createCurrentTool, createOptimizeTool, createScoreTool, createSeedTool } from './lib/tools.js'
 import { registerClientRoutes } from './lib/client-routes.js'
+import { registerGenerationQualitySection, setGenerationQuality } from './lib/generation-quality.js'
+import { resolveConfig } from './lib/config.js'
 
 /** Cordis 诊断用的插件名。 */
 export const name = 'prompt-optimizer'
@@ -53,6 +55,9 @@ function registerTool(ctx, tool, logger) {
 export function apply(ctx, config) {
   const logger = typeof ctx.logger === 'function' ? ctx.logger('prompt-optimizer') : undefined
   const baseDir = process.cwd()
+
+  // 生成质量模式的初值来自配置；界面切换后由设置端点更新同一份内存状态。
+  setGenerationQuality(resolveConfig(config).generationQualityMode)
   const tools = [
     createCurrentTool(ctx),
     createSeedTool(ctx, config, baseDir),
@@ -66,5 +71,11 @@ export function apply(ctx, config) {
   // webServer 是可选能力：晚到就晚接，不阻塞 apply。
   ctx.inject(['webServer'], (child) => {
     child.effect(() => registerClientRoutes(child, ctx, config))
+  })
+
+  // 「生成质量」开关通过系统提示词段生效：每轮组装时求值，关闭返回空串。
+  // systemPrompt 同样是可选服务，缺失时该开关只保存在配置里，不影响其余功能。
+  ctx.inject(['systemPrompt'], (child) => {
+    child.effect(() => registerGenerationQualitySection(child.systemPrompt))
   })
 }

@@ -359,15 +359,20 @@ window.__ModuleLoader__.load({
         setConfirming(false)
       }
 
-      /** 切换质量优先（无限 token 模式）：先乐观更新，失败回滚。 */
-      const toggleQuality = () => {
+      /**
+       * 切换一个布尔设置：先乐观更新，失败回滚。
+       *
+       * 两个开关共用这一条路径 —— 它们的差别只在键名与文案，
+       * 分两套实现只会让「回滚时改错键」这种 bug 有机会出现。
+       */
+      const toggleSetting = (key) => {
         if (settings === null) return
-        const next = !settings.unlimitedTokens
-        setSettings({ ...settings, unlimitedTokens: next })
-        saveSettings({ unlimitedTokens: next })
+        const next = !(settings[key] === true)
+        setSettings({ ...settings, [key]: next })
+        saveSettings({ [key]: next })
           .then((payload) => setSettings(payload))
           .catch((failure) => {
-            setSettings(current => (current === null ? current : { ...current, unlimitedTokens: !next }))
+            setSettings(current => (current === null ? current : { ...current, [key]: !next }))
             showError(`保存开关失败：${failure.message}`)
           })
       }
@@ -394,17 +399,33 @@ window.__ModuleLoader__.load({
         }, confirming ? '确认恢复（将丢弃修改）' : '恢复原文'))
       }
 
+      // ① 改写篇幅：只管「启动优化」把草稿改写成指令这一步。
+      const expandRewrite = settings !== null && settings.unlimitedTokens === true
       buttons.push(h('button', {
-        key: 'quality',
+        key: 'rewrite-size',
         type: 'button',
-        style: buttonStyle({ active: settings !== null && settings.unlimitedTokens === true, disabled: settings === null }),
+        style: buttonStyle({ active: expandRewrite, disabled: settings === null }),
         disabled: settings === null,
-        'aria-pressed': settings !== null && settings.unlimitedTokens === true,
-        title: settings !== null && settings.unlimitedTokens
-          ? '当前：不计 token 消耗，只求质量（结果可能明显变长）'
-          : '当前：紧凑优先（结果不超过原文约 1.6 倍）',
-        onClick: toggleQuality,
-      }, settings !== null && settings.unlimitedTokens ? '无限 token：开' : '无限 token：关'))
+        'aria-pressed': expandRewrite,
+        title: expandRewrite
+          ? '改写草稿时不限篇幅（结果可能明显变长）'
+          : '改写草稿时保持紧凑（不超过原文约 1.6 倍）',
+        onClick: () => toggleSetting('unlimitedTokens'),
+      }, expandRewrite ? '改写篇幅：展开' : '改写篇幅：紧凑'))
+
+      // ② 生成质量：改的是模型在对话里正常回答时的取向，与改写无关。
+      const qualityFirst = settings !== null && settings.generationQualityMode === true
+      buttons.push(h('button', {
+        key: 'generation-quality',
+        type: 'button',
+        style: buttonStyle({ active: qualityFirst, disabled: settings === null }),
+        disabled: settings === null,
+        'aria-pressed': qualityFirst,
+        title: qualityFirst
+          ? '当前：系统提示词告诉模型「输出预算不是限制」，回答会展开细节'
+          : '当前：标准长度；打开后模型会把完整性放在简洁之前',
+        onClick: () => toggleSetting('generationQualityMode'),
+      }, qualityFirst ? '生成质量：优先' : '生成质量：标准'))
 
       buttons.push(h('button', {
         key: 'edit',

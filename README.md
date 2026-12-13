@@ -139,6 +139,14 @@ git+https://github.com/Oneone12345/dsh-prompt-optimizer.git#6d3f52c3b63ecb97a40d
 https://raw.githubusercontent.com/Oneone12345/dsh-prompt-optimizer/main/market/index.json
 ```
 
+部分网络会屏蔽 `raw.githubusercontent.com`，拉不到时换 jsDelivr 镜像：
+
+```text
+https://cdn.jsdelivr.net/gh/Oneone12345/dsh-prompt-optimizer@main/market/index.json
+```
+
+索引只是浏览入口；如果两条都拉不到，直接用上面的 `dsh plugin add` 安装，功能完全一样。
+
 - `engines.dsh` 写的是 `>=0.2.2-rc.5 || >=0.3.0-rc.1`：semver 的 `>=0.2.2` **匹配不到** `0.3.0-rc.1` 这类预发布版本，写成单边范围会让 0.3 的用户看到「不兼容」。
 - 索引里的版本固定到提交，所以升级本插件要重新生成索引（改 `commit` 与 `publishTimestamp`）。`market/sources.txt` 是官方生成器的输入列表，有 tag 后可以直接重跑生成器。
 

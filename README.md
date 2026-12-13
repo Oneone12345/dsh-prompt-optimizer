@@ -125,6 +125,23 @@ cd "<对方的 DSH 安装目录>/resources/runtime/cli"
 
 验证：侧栏出现「提示词优化」图标，输入框下方出现 `启动优化` / `改写篇幅` / `无限 token` / `改写提示词`。少了哪个就说明版本不匹配，先确认进程启动时间晚于安装时间。
 
+## 加进 Discover（插件市场索引）
+
+DSH 的「发现」页读的是**索引 JSON**，没有「提交到官方」这个入口。仓库里带了一份符合官方格式 1 的索引：`market/index.json`，已用 `@deepseek-ai/dsh-plugin-market-index` 的真实校验器验过，安装 spec 固定到提交：
+
+```text
+git+https://github.com/Oneone12345/dsh-prompt-optimizer.git#6d3f52c3b63ecb97a40ddca0b04c7b4aa1af2d1e
+```
+
+在「发现」页把下面这个地址加成索引源，插件会以「提示词优化」出现，点安装走的就是上面那条 spec：
+
+```text
+https://raw.githubusercontent.com/Oneone12345/dsh-prompt-optimizer/main/market/index.json
+```
+
+- `engines.dsh` 写的是 `>=0.2.2-rc.5 || >=0.3.0-rc.1`：semver 的 `>=0.2.2` **匹配不到** `0.3.0-rc.1` 这类预发布版本，写成单边范围会让 0.3 的用户看到「不兼容」。
+- 索引里的版本固定到提交，所以升级本插件要重新生成索引（改 `commit` 与 `publishTimestamp`）。`market/sources.txt` 是官方生成器的输入列表，有 tag 后可以直接重跑生成器。
+
 ## 用法
 
 冷启动（从任务造出 prompt 与用例，再让闭环去改）：

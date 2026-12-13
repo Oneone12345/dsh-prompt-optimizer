@@ -1,0 +1,4 @@
+# 官方插件市场生成器的输入列表（apps/plugin-market-generator）。
+# 每行一个来源；本插件以 Git 仓库形式发布，所以只写仓库地址。
+# 重跑生成器即可刷新 market/index.json（记得同步 engines / publishTimestamp）。
+https://github.com/Oneone12345/dsh-prompt-optimizer

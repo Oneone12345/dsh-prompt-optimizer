@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Prompt Optimizer",
+    "zh": "提示词优化"
+  },
+  "description": {
+    "en": "Prompt optimizer plugin for DeepSeek Harness: seed generation, scoring loop, one-click rewrite.",
+    "zh": "DeepSeek Harness 的提示词优化插件：种子生成、评测闭环、输入框一键改写。"
+  },
+  "metadata": {
+    "categories": {
+      "prompt": {
+        "title": {
+          "en": "Prompt tooling",
+          "zh": "提示词工具"
+        }
+      }
+    },
+    "labels": {
+      "community": {
+        "title": {
+          "en": "Community",
+          "zh": "社区"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-prompt-optimizer",
+      "title": {
+        "en": "Prompt Optimizer",
+        "zh": "提示词优化"
+      },
+      "description": {
+        "en": "Four agent tools (current / seed / optimize / score) plus composer buttons and a sidebar panel: rewrite the draft with your own instruction, restore the original, keep a run history and a regression baseline.",
+        "zh": "四个工具（读取 / 种子 / 闭环 / 评测）加输入框按钮与侧栏面板：用自定义指令改写草稿、一键恢复原文，并保留运行历史与回归基线。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgd2lkdGg9Ijk2IiBoZWlnaHQ9Ijk2IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9InByb21wdCBvcHRpbWl6ZXIiPgogIDxyZWN0IHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgcng9IjIwIiBmaWxsPSIjNWI4ZGVmIi8+CiAgPHBhdGggZD0iTTIwIDMyaDM0TTIwIDQ4aDIyTTIwIDY0aDM0IiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPHBhdGggZD0iTTY4IDIybDQuNiAxMS43TDg0IDM4LjNsLTExLjQgNC42TDY4IDU0LjZsLTQuNi0xMS43TDUyIDM4LjNsMTEuNC00LjZ6IiBmaWxsPSIjZmZmZmZmIi8+Cjwvc3ZnPgo=",
+      "author": "Oneone12345",
+      "homepage": "https://github.com/Oneone12345/dsh-prompt-optimizer#readme",
+      "repository": {
+        "url": "https://github.com/Oneone12345/dsh-prompt-optimizer"
+      },
+      "metadata": {
+        "category": "prompt",
+        "labels": [
+          "community"
+        ],
+        "keywords": [
+          "prompt",
+          "prompt-optimization",
+          "evals",
+          "deepseek-harness"
+        ]
+      },
+      "dist-tags": {
+        "latest": "0.1.0"
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1797148847,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Oneone12345/dsh-prompt-optimizer",
+            "commit": "6d3f52c3b63ecb97a40ddca0b04c7b4aa1af2d1e"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 || >=0.3.0-rc.1"
+          }
+        }
+      ]
+    }
+  ]
+}
